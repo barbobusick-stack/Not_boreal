@@ -1,0 +1,267 @@
+# API CONTRACT — «Без барьеров»
+
+Единый источник правды по контрактам между Frontend (Kiro) и Backend (GigaCode).
+Изменения согласуются через оператора и фиксируются в разделе «История изменений».
+Ссылки на пункты ТЗ: `TZ.md`.
+
+Версия: 2.0 (Valhalla)
+Дата: <дата>
+
+---
+
+## Общие правила
+
+- Формат: JSON, UTF-8.
+- Ошибки: `{"error": "текст", "code": <http-код>}`.
+- Аутентификация: сессия Flask-Login (cookie), CSRF-токен в формах.
+- Все даты — ISO 8601 (`2025-01-01T12:00:00`).
+- Авторизация: изменять/удалять объекты и маршруты может только автор.
+- Фото: multipart/form-data, поле `photo`; допустимые расширения — png, jpg, jpeg, webp; размер ≤ 5 МБ.
+- Движок маршрутизации: **собственный инстанс Valhalla** (`http://localhost:8002`), профиль `pedestrian`, `costing_options.pedestrian.type = "wheelchair"`.
+- Valhalla вызывается **только** в `POST /api/routes/build`. Все остальные эндпоинты работают с БД.
+
+---
+
+## 1. Аутентификация (FR-1 … FR-3)
+
+Формы (Flask-WTF, CSRF), не JSON:
+- `GET /register` — форма регистрации.
+- `POST /register` — поля: `username`, `email`, `password`, `confirm_password`.
+- `GET /login` — форма входа.
+- `POST /login` — поля: `email`, `password`.
+- `GET /logout` — выход.
+
+Ответы — редиректы (302) на `/` или `/profile`. Ошибки — flash-сообщения.
+
+---
+
+## 2. Объекты (Places) — FR-4 … FR-8
+
+### GET /api/places
+Параметры (query, все опциональны):
+- `category` — строка.
+- `has_ramp`, `has_elevator`, `has_wide_doors`, `has_accessible_toilet`, `has_parking`, `has_tactile_tiles` — `true/false`.
+- `q` — поиск по названию/адресу.
+- `district` — район.
+
+Ответ 200:
+```json
+[
+  {
+    "id": 1,
+    "name": "Поликлиника №5",
+    "address": "ул. Ленина, 10",
+    "lat": 55.7558,
+    "lng": 37.6173,
+    "category": "polyclinic",
+    "description": "...",
+    "photo": "/static/uploads/place1.jpg",
+    "features": {
+      "ramp": true,
+      "elevator": true,
+      "wide_doors": true,
+      "accessible_toilet": false,
+      "parking": true,
+      "tactile_tiles": false
+    },
+    "confirmations": { "accessible": 3, "not_accessible": 1 },
+    "created_by": 2,
+    "created_at": "2025-01-01T12:00:00"
+  }
+]
+GET /api/places/<id>
+Ответ 200 — один объект (формат выше) + reports (последние барьер-репорты).
+404: {"error": "Объект не найден", "code": 404}.
+
+POST /api/places
+Требует авторизации. multipart/form-data.
+Поля: name, address, lat, lng, category, description, has_ramp, has_elevator, has_wide_doors, has_accessible_toilet, has_parking, has_tactile_tiles, photo (файл).
+Ответ 201 — созданный объект.
+400: {"error": "Некорректные данные", "code": 400, "fields": {...}}.
+401: {"error": "Требуется авторизация", "code": 401}.
+
+POST /api/places/<id>/confirm
+Требует авторизации. Тело: {"is_accessible": true}.
+Ответ 200: {"accessible": 4, "not_accessible": 1}.
+409: {"error": "Вы уже голосовали", "code": 409}.
+
+3. Барьер-репорты (BarrierReports) — FR-10, FR-11
+GET /api/reports
+Параметры: status (new/resolved), category, place_id.
+Ответ 200:
+
+json
+[
+  {
+    "id": 10,
+    "place_id": 1,
+    "user_id": 2,
+    "category": "no_ramp",
+    "description": "Пандус сломан",
+    "photo": "/static/uploads/report10.jpg",
+    "status": "new",
+    "created_at": "2025-01-01T12:00:00"
+  }
+]
+POST /api/reports
+Требует авторизации. multipart/form-data.
+Поля: place_id, category, description, photo.
+Ответ 201 — созданный репорт.
+
+PATCH /api/reports/<id>
+Требует авторизации (автор или модератор). Тело: {"status": "resolved"}.
+Ответ 200 — обновлённый репорт.
+
+4. Маршруты (Routes) — FR-15 … FR-22 (Valhalla)
+POST /api/routes/build
+Единственный эндпоинт, который вызывает Valhalla.
+Требует авторизации.
+
+Тело:
+
+json
+{
+  "title": "До поликлиники",
+  "start": { "lat": 55.7558, "lng": 37.6173 },
+  "end":   { "lat": 55.7600, "lng": 37.6200 },
+  "prefs": { "max_grade": 6 }
+}
+Параметры prefs:
+
+max_grade — максимальный уклон в процентах. Допустимые значения: 3, 6, 10, 15. По умолчанию 6.
+
+Логика backend:
+
+Валидация: start, end, title обязательны; координаты в диапазоне lat −90…90, lng −180…180.
+
+POST на http://localhost:8002/route:
+
+json
+{
+  "locations": [
+    { "lat": 55.7558, "lon": 37.6173 },
+    { "lat": 55.7600, "lon": 37.6200 }
+  ],
+  "costing": "pedestrian",
+  "costing_options": {
+    "pedestrian": {
+      "type": "wheelchair",
+      "max_grade": 6
+    }
+  },
+  "directions_options": { "units": "kilometers" }
+}
+Декодирование trip.legs[0].shape (encoded polyline) в GeoJSON LineString.
+
+Сохранение в БД: geometry_geojson, distance_m (из trip.summary.length × 1000), duration_s (из trip.summary.time), accessibility_prefs (prefs).
+
+Ответ 201:
+
+json
+{
+  "id": 5,
+  "title": "До поликлиники",
+  "start": { "lat": 55.7558, "lng": 37.6173 },
+  "end":   { "lat": 55.7600, "lng": 37.6200 },
+  "geometry_geojson": {
+    "type": "LineString",
+    "coordinates": [[37.6173, 55.7558], [37.6180, 55.7560], [37.6200, 55.7600]]
+  },
+  "distance_m": 1250,
+  "duration_s": 900,
+  "accessibility_prefs": { "max_grade": 6 },
+  "created_at": "2025-01-01T12:00:00"
+}
+Ошибки:
+
+400 {"error": "Некорректные координаты", "code": 400}.
+
+401 {"error": "Требуется авторизация", "code": 401}.
+
+422 {"error": "Маршрут не найден", "code": 422} — Valhalla вернула пустой результат (нет пути с такими ограничениями).
+
+503 {"error": "Сервис маршрутизации временно недоступен", "code": 503} — Valhalla не отвечает.
+
+GET /api/routes
+Требует авторизации. Список маршрутов текущего пользователя.
+Ответ 200:
+
+json
+[
+  {
+    "id": 5,
+    "title": "До поликлиники",
+    "distance_m": 1250,
+    "duration_s": 900,
+    "accessibility_prefs": { "max_grade": 6 },
+    "created_at": "2025-01-01T12:00:00"
+  }
+]
+GET /api/routes/<id>
+Требует авторизации (автор). Valhalla НЕ вызывается — геометрия из БД.
+Ответ 200:
+
+json
+{
+  "id": 5,
+  "title": "До поликлиники",
+  "start": { "lat": 55.7558, "lng": 37.6173 },
+  "end":   { "lat": 55.7600, "lng": 37.6200 },
+  "geometry_geojson": {
+    "type": "LineString",
+    "coordinates": [[37.6173, 55.7558], [37.6180, 55.7560], [37.6200, 55.7600]]
+  },
+  "distance_m": 1250,
+  "duration_s": 900,
+  "accessibility_prefs": { "max_grade": 6 },
+  "created_at": "2025-01-01T12:00:00"
+}
+404: {"error": "Маршрут не найден", "code": 404}.
+403: {"error": "Нет доступа", "code": 403}.
+
+DELETE /api/routes/<id>
+Требует авторизации (автор). Ответ 204.
+
+5. Статистика и экспорт — FR-12, FR-14
+GET /api/profile/stats
+Требует авторизации. Ответ 200:
+
+json
+{
+  "places": 3,
+  "confirmations": 7,
+  "reports": 2,
+  "routes": 4
+}
+GET /api/places/export.csv
+Требует авторизации. Ответ 200 — text/csv, файл places.csv.
+
+6. Заглушки на время разработки (MOCK)
+Пока эндпоинт не реализован, GigaCode отдаёт mock с пометкой в коде # MOCK.
+Kiro использует mock-данные с пометкой // MOCK и не блокирует вёрстку.
+
+Формат mock-ответа — строго как в контракте выше, чтобы замена на реальный эндпоинт была незаметной.
+
+Важно: POST /api/routes/build мокать нельзя дольше, чем нужно для вёрстки. Реальный вызов Valhalla — критический путь проекта.
+
+7. Конфигурация Valhalla (для backend)
+URL: http://localhost:8002 (в Docker-сети — http://valhalla:8002).
+
+Профиль: pedestrian.
+
+Режим доступности: costing_options.pedestrian.type = "wheelchair".
+
+Параметр уклона: max_grade (проценты, 3/6/10/15).
+
+Таймаут запроса: 10 секунд.
+
+Health-check: GET http://localhost:8002/status → 200 {"version": "..."}.
+
+Если Valhalla недоступна — backend возвращает 503, frontend показывает сообщение «Сервис маршрутизации временно недоступен».
+
+8. История изменений
+Дата	Автор	Изменение
+<дата>	GigaCode	Создан черновик контракта (ORS)
+<дата>	Kiro	Согласовано, добавлены поля features, confirmations
+<дата>	GigaCode	Переход на Valhalla: POST /api/routes/build, поле geometry_geojson, accessibility_prefs
+<дата>	Kiro	Подтверждено: фронт не меняется, только слайдер max_grade

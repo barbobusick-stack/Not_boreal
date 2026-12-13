@@ -1,0 +1,47 @@
+# ============================================
+# Docker Compose для проекта "Без барьеров"
+# Запуск приложения с сохранением данных
+# ============================================
+
+version: '3.8'
+
+services:
+  # Flask приложение
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bez_barierov_web
+    ports:
+      - "5000:5000"
+    env_file:
+      - .env
+    volumes:
+      # Сохраняем базу данных между перезапусками
+      - db_data:/app/instance
+      # Сохраняем загруженные фото
+      - uploads_data:/app/static/uploads
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=sqlite:////app/instance/bez_barierov.db
+      - UPLOAD_FOLDER=/app/static/uploads
+      - TILE_URL=${TILE_URL:-https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png}
+    # Запускаем seed-данные при первом старте
+    entrypoint: ["/app/entrypoint.sh"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+# Volumes для сохранения данных
+volumes:
+  # База данных SQLite
+  db_data:
+    driver: local
+    name: bez_barierov_db_data
+  # Загруженные файлы
+  uploads_data:
+    driver: local
+    name: bez_barierov_uploads_data

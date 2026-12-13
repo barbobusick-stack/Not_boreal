@@ -1,125 +1,229 @@
-# «Без барьеров» — Карта доступной городской среды
+# 🚫 Без барьеров — Карта доступной городской среды
 
-**Веб-приложение для поиска и отметки доступных городских объектов для людей с ограниченными возможностями здоровья (ОВЗ).**
+Интерактивная карта доступной городской инфраструктуры для людей с ограниченными возможностями.
 
-## 📖 О проекте
+## 📋 Содержание
 
-**Проблема:** Люди с ОВЗ, пожилые граждане и родители с колясками не могут заранее узнать, доступен ли городской объект (есть ли пандус, лифт, широкие двери, доступный туалет). Информация разрознена, отсутствует единая база.
+- [Функционал](#функционал)
+- [Быстрый старт](#быстрый-старт)
+- [Запуск в Docker](#запуск-в-docker)
+- [Локальная разработка](#локальная-разработка)
+- [Карта России](#карта-россии)
+- [API документация](#api-документация)
+- [Тестовые аккаунты](#тестовые-аккаунты)
 
-**Решение:** Интерактивная карта доступности, которая позволяет находить доступные места, проверять их по чек-листу, добавлять новые объекты, сообщать о барьерах и сохранять избранные маршруты.
+## 🎯 Функционал
 
-**Целевая аудитория:** Люди с ОВЗ, пожилые люди с ограниченной подвижностью, родители с колясками, люди с временными травмами, волонтёры и соцработники.
+- ✅ Интерактивная карта объектов по всей России
+- ✅ Модерация объектов администратором
+- ✅ Построение маршрутов с учетом доступности
+- ✅ Режим пошаговой навигации
+- ✅ Система барьер-репортов
+- ✅ Логирование действий пользователей
+- ✅ Геокодирование адресов (Nominatim)
+- ✅ Фолбэк маршрутов при недоступности Valhalla
 
-## 🚀 Функциональные возможности
+## 🚀 Быстрый старт
 
-*   **Аутентификация:** Регистрация, вход/выход, личный кабинет со статистикой.
-*   **Карта и объекты:** Интерактивная карта (Leaflet + OpenStreetMap) с маркерами. Фильтрация по категориям и типу доступности (пандус, лифт, туалет, парковка). Поиск по названию и адресу.
-*   **Карточка объекта:** Фото, описание, чек-лист доступности, рейтинг подтверждений.
-*   **Добавление объектов:** Авторизованные пользователи могут добавлять новые места с координатами и фото.
-*   **Подтверждения и репорты:** Голосование «доступно/не доступно» (один голос на пользователя). Создание барьер-репортов с описанием и фото.
-*   **Избранные маршруты:** Создание маршрутов из выбранных точек, сохранение в БД, пошаговый режим «Пройти» (текущая → следующая точка).
-*   **Доступность:** Режим повышенной доступности (крупный шрифт, высокий контраст), адаптивность под мобильные устройства, экспорт списка объектов в CSV.
+### Требования
 
-## 🛠 Технологический стек
+- Docker и Docker Compose (для Docker-развертывания)
+- Или Python 3.11+ (для локальной разработки)
 
-*   **Backend:** Python 3.10+, Flask
-*   **ORM:** Flask-SQLAlchemy
-*   **База данных:** SQLite
-*   **Аутентификация:** Flask-Login, Flask-WTF (формы)
-*   **Frontend:** Bootstrap 5 (CDN), HTML5, CSS3, JavaScript
-*   **Карты:** Leaflet + OpenStreetMap (без API-ключа)
-*   **Хостинг:** Render / PythonAnywhere / Railway
+### Запуск в Docker (рекомендуется)
 
-## 📂 Структура проекта
+```bash
+# 1. Клонируйте репозиторий
+git clone <repository-url>
+cd not_barer
 
-```text
-bez_barierov/
-├── app.py                 # Основной файл приложения
-├── models.py              # Модели базы данных
-├── forms.py               # Формы Flask-WTF
-├── requirements.txt       # Зависимости Python
-├── README.md              # Этот файл
-├── TZ.md                  # Техническое задание
-├── API_CONTRACT.md        # Контракт API
-├── PROGRESS_FRONT.md      # Прогресс фронтенда
-├── PROGRESS_BACK.md       # Прогресс бэкенда
-├── static/
-│   ├── css/style.css
-│   ├── js/map.js
-│   ├── js/routes.js
-│   └── uploads/           # Загруженные фото
-└── templates/             # HTML-шаблоны (Jinja2)
-    ├── base.html
-    ├── index.html
-    ├── map.html
-    ├── objects.html
-    ├── object_detail.html
-    ├── object_add.html
-    ├── reports.html
-    ├── profile.html
-    ├── login.html
-    ├── register.html
-    ├── about.html
-    ├── routes.html
-    ├── route_detail.html
-    └── route_create.html
-📊 Модель данных
-User: id, username, email, password_hash, created_at.
+# 2. Создайте файл .env
+cp .env.example .env
 
-Place: id, name, address, lat, lng, category, description, photo, чек-лист (has_ramp, has_elevator, has_wide_doors, has_accessible_toilet, has_parking, has_tactile_tiles), created_by, created_at.
+# 3. Запустите приложение
+docker compose up --build
 
-Confirmation: id, place_id, user_id, is_accessible (bool), created_at. Уникальная пара (place_id, user_id).
+# Приложение доступно по адресу:
+# - Веб-интерфейс: http://localhost:5000
+# - Health check: http://localhost:5000/health
+```
 
-BarrierReport: id, place_id, user_id, category, description, photo, status (new/resolved), created_at.
+### Локальная разработка
 
-Route: id, user_id, title, description, created_at, updated_at.
+```bash
+# 1. Создайте виртуальное окружение
+python -m venv .venv
 
-RoutePoint: id, route_id, place_id (nullable), lat, lng, order_index, note.
+# 2. Активируйте окружение
+# Windows:
+.venv\Scripts\activate
+# Linux/Mac:
+source .venv/bin/activate
 
-🏁 Запуск проекта (Локально)
-Клонируйте репозиторий:
-
-bash
-git clone https://github.com/ваш-username/bez_barierov.git
-cd bez_barierov
-Создайте виртуальное окружение и активируйте его:
-
-bash
-python -m venv venv
-# Для Windows:
-venv\Scripts\activate
-# Для Linux/Mac:
-source venv/bin/activate
-Установите зависимости:
-
-bash
+# 3. Установите зависимости
 pip install -r requirements.txt
-Запустите приложение:
 
-bash
-python app.py
-Откройте браузер и перейдите по адресу: http://127.0.0.1:5000
+# 4. Создайте файл .env (опционально)
+cp .env.example .env
 
-🧪 Тестовые данные для входа
-(Заполните после создания базы данных)
+# 5. Запустите приложение
+python main.py
 
-Логин: admin@example.com
+# Приложение доступно по адресу: http://localhost:5000
+```
 
-Пароль: password123
+## 🐳 Запуск в Docker
 
-👥 Команда проекта
-Frontend: Kiro (ИИ-агент)
+### Структура Docker-файлов
 
-Backend: GigaCode (ИИ-агент)
+- `Dockerfile` — Multi-stage build для production
+- `docker-compose.yml` — Оркестрация сервисов
+- `entrypoint.sh` — Автоматический seed данных
+- `.env.example` — Пример переменных окружения
 
-Оператор: [Ваше Имя]
+### Volumes
 
-📄 Лицензия
-Проект создан в рамках хакатона. Все права защищены.
+Данные сохраняются между перезапусками:
 
-text
+- `db_data` — База данных SQLite (`instance/bez_barierov.db`)
+- `uploads_data` — Загруженные фотографии (`static/uploads/`)
 
-### Что нужно будет сделать вручную после создания файла:
-1.  В разделе **«Тестовые данные для входа»** впишите реальные логин и пароль, которые создадутся в вашей базе данных (или удалите этот раздел, если база пустая).
-2.  В разделе **«Команда проекта»** замените `[Ваше Имя]` на имя оператора.
-3.  В ссылке для клонирования (`git clone`) замените `ваш-username` на ваш реальный никнейм на GitHub.
+### Остановка и удаление
+
+```bash
+# Остановить сервисы
+docker compose down
+
+# Остановить и удалить volumes (удалит все данные!)
+docker compose down -v
+```
+
+### Переменные окружения
+
+| Переменная | Описание | По умолчанию |
+|------------|----------|--------------|
+| `SECRET_KEY` | Секретный ключ Flask | `change-me-in-production` |
+| `DATABASE_URL` | URL базы данных | `sqlite:////app/instance/bez_barierov.db` |
+| `TILE_URL` | URL тайлов карты | `https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png` |
+| `UPLOAD_FOLDER` | Папка для загрузок | `/app/static/uploads` |
+| `FLASK_ENV` | Режим Flask | `production` |
+
+## 🗺️ Карта России
+
+### Текущая реализация
+
+- Центр карты: [61.5240, 105.3188] (Сибирь), зум 3
+- Автоматическая подстройка зума при загрузке объектов
+- Поддержка локальных тайлов через `TILE_URL`
+
+### Использование локальных тайлов (опционально)
+
+Для работы без внешнего интернета:
+
+1. Скачайте extract России:
+   ```bash
+   wget http://download.geofabrik.de/europe/russia-latest.osm.pbf
+   ```
+
+2. Запустите локальный тайл-сервер:
+   ```bash
+   docker run -d -p 8080:80 \
+     -v $(pwd)/russia-latest.osm.pbf:/data.osm.pbf \
+     overv/openstreetmap-tile-server import -a /data.osm.pbf
+   ```
+
+3. Установите `TILE_URL=http://localhost:8080/tile/{z}/{x}/{y}.png` в `.env`
+
+## 📚 API документация
+
+- **Основной контракт:** `API_CONTRACT.md`
+- **Документация прогресса:** `docs/PROGRESS_BACK.md`
+
+### Основные endpoints
+
+| Метод | URL | Описание |
+|-------|-----|----------|
+| GET | `/api/places` | Список объектов |
+| POST | `/api/places` | Добавить объект |
+| POST | `/api/places/<id>/confirm` | Голосование за доступность |
+| POST | `/api/routes/build` | Построить маршрут |
+| GET | `/api/user/logs` | Логи пользователя |
+| GET | `/api/admin/pending_places` | Заявки на модерации (admin) |
+
+## 👥 Тестовые аккаунты
+
+| Роль | Email | Пароль |
+|------|-------|--------|
+| Админ | `admin@test.com` | `admin123` |
+| Пользователь | `ivan@test.com` | `ivan123` |
+| Пользователь | `maria@test.com` | `maria123` |
+
+## 🧪 Тестирование
+
+```bash
+# Запустить все тесты
+python test_complete.py
+
+# Проверить API endpoints
+python test_all_endpoints.py
+```
+
+## 📝 Структура проекта
+
+```
+not_barer/
+├── app/                  # Основной пакет приложения
+│   ├── models.py         # Модели БД (User, Place, Route, etc.)
+│   ├── forms.py          # WTForms
+│   ├── main.py           # Страницы (routes для HTML)
+│   ├── routes.py         # API endpoints
+│   ├── config.py         # Конфигурация
+│   └── extensions.py     # db, login_manager
+├── templates/            # Jinja2 шаблоны
+├── static/               # Статические файлы (CSS, JS, uploads)
+├── instance/             # База данных SQLite
+├── docs/                 # Документация
+├── Dockerfile            # Docker конфиг
+├── docker-compose.yml    # Docker Compose
+├── entrypoint.sh         # Entrypoint скрипт
+├── requirements.txt      # Python зависимости
+├── .env.example          # Пример переменных окружения
+└── README.md             # Этот файл
+```
+
+## 🔧 Решение проблем
+
+### Порт 5000 уже занят
+
+```bash
+# Найти процесс на порту 5000
+netstat -ano | findstr :5000
+
+# Убить процесс (замените PID)
+taskkill /PID <PID> /F
+```
+
+### Ошибка базы данных
+
+```bash
+# Удалить старую БД и пересоздать
+del instance\bez_barierov.db
+python seed_data.py
+```
+
+### Docker не запускается
+
+```bash
+# Пересобрать образ
+docker compose down
+docker compose build --no-cache
+docker compose up
+```
+
+## 📄 Лицензия
+
+© 2026 «Без барьеров». Все права защищены.
+
+## 👥 Авторы
+
+Проект разрабатывается командой Kiro (Frontend) и GigaCode (Backend).
